@@ -1,0 +1,21 @@
+
+model{
+
+for (i in 1:n){
+  pm25[i] ~ dgamma(shape, rate[i])
+  rate[i] <- shape / mu[i]
+  mu[i] <- (mu_pre + season_effect[season[i]]) * step(0.5 - post_pricing[i]) + 
+          (mu_post + season_effect[season[i]]) * step(post_pricing[i] - 0.5)
+}
+  mu_pre ~ dnorm(8, 1/100)
+  mu_post ~ dnorm(8, 1/100)
+  shape ~ dgamma(2, 0.1)
+  
+  season_effect[1] <- 0 # Winter
+  season_effect[2] ~ dnorm(0, 1/25) # Spring
+  season_effect[3] ~ dnorm(0, 1/25) # Summer
+  season_effect[4] ~ dnorm(0, 1/25) # Fall
+  
+  effect <- mu_post - mu_pre
+}
+

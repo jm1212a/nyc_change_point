@@ -1,0 +1,735 @@
+---
+title: "**Tolls and Tiny Particles**"
+subtitle: | 
+  **A Bayesian Changepoint Analysis Quantifying the Effect of New York City's Congestion Pricing on Air Quality, Measured by $\text{PM}_{2.5}$**\
+  GOVT-618: Bayesian Statistics, Fall 2025
+author: "Authors: Jared Martin, Kaitlin Works-Figueroa, Christopher Pawlik"
+format:
+  pdf:
+    pdf-engine: pdflatex
+    documentclass: article
+    fontsize: 12pt
+    geometry: "margin=1in"
+    include-in-header:
+      - file: custom-latex.tex
+execute:
+  echo: false
+  warning: false
+  message: false
+number-sections: true
+number-depth: 4
+bibliography: 618_Project.bib
+link-citations: true 
+editor: 
+  markdown: 
+    wrap: 72
+---
+
+# Research Design
+
+## Theoretical Framework
+
+On January 5, 2025, the Central Business District Tolling Program
+(CBDTP) went into effect in New York City. Under this congestion pricing
+model, any driver entering local streets and avenues in Manhattan south
+of and including 60th Street during peak hours (5:00 a.m. to 9:00 p.m.
+on weekdays and 9:00 a.m. to 9:00 p.m. on weekends) are charged a toll
+(NYC311, n.d.). Although the U.S. Department of Transportation revoked
+it's Tolling Approval for this program just over a month later (Duffy,
+2025), the city has continued to collect the toll as it challenges the
+revocation in court (FOX 5 New York 2025) (MTA, n.d., "Central Business
+District Tolling Program").
+
+The policy was designed to address some of the city's most persistent
+challenges: severe traffic congestion that costs New Yorkers time,
+money, and air quality (NYC311, n.d.). In an early sign of programmatic
+success, Metro Transit Authority reports that 60k fewer vehicles are
+entering the Congestion Relief Zone (CRZ) every day (MTA, n.d.,
+"Congestion Relief is Unlocking a Better New York").
+
+Given that vehicle emissions are a major source of fine particulate
+matter ($\text{PM}_{2.5}$) in urban areas (askeller 2021), congestion
+pricing's traffic reduction should theoretically translate into
+measurable improvements in air quality (NRDC, 2024). Long-term exposure
+to $\text{PM}_{2.5}$ contributes to an estimated 2,000 excess deaths
+from lung and heart disease annually in New York City, representing
+approximately 1 out of every 25 deaths in the city (Environment & Health
+Data Portal, n.d.). Beyond chronic health impacts, short-term exposure
+to elevated $\text{PM}_{2.5}$ concentrations increases emergency
+department visits for asthma exacerbations and other acute respiratory
+incidents (Hoffmann et al. 2021). Given these significant health
+implications, measuring whether congestion pricing produces detectable
+improvements in $\text{PM}_{2.5}$ concentrations is critical for
+understanding the real-world health benefits of this policy
+intervention.
+
+This paper employs a Bayesian changepoint analysis, using a year of
+hourly $\text{PM}_{2.5}$ measurements collected before and after the
+implementation of the pricing initiative (Environment & Health Data
+Portal, n.d.), to investigate whether NYC's congestion pricing policy
+produced a measurable change in $\text{PM}_{2.5}$ concentrations across
+the city's air quality monitoring network.
+
+## Research Questions and Estimands
+
+**RQ1:** Did the implementation of New York City's congestion pricing on
+January 5, 2025 lead to a meaningful change in hourly $\text{PM}_{2.5}$
+concentrations in the CRZ?
+
+Our primary estimand is defined as: $$
+\Delta_{\text{PM}_{2.5}} = \mu_{\text{post}} - \mu_{\text{pre}},
+$$ the change in mean hourly $\text{PM}_{2.5}$ after congestion pricing
+relative to before. Its posterior distribution is:
+$$p\!\left(\Delta_{\text{PM}_{2.5}} \mid \text{data}\right).$$
+
+**RQ2:** Are congestion-pricing–related changes in $\text{PM}_{2.5}$
+concentrations spatially heterogeneous across NYC monitoring sites,
+particularly between monitors inside the CRZ and those in comparable
+areas outside of the zone?
+
+To formalize this, let $\Delta_{\text{in}}$ denote the average policy
+effect for monitors inside the CRZ and $\Delta_{\text{out}}$ the average
+effect for monitors outside the zone. Our heterogeneity estimand is:
+$$\Delta_{\text{diff}} = \Delta_{\text{in}} - \Delta_{\text{out}},$$
+
+with posterior distribution $p(\Delta_{\text{diff}} \mid \text{data})$.
+
+**RQ3:** When, if at all, did a changepoint in $\text{PM}_{2.5}$
+concentrations occur relative to the formal start of congestion pricing
+on January 5, 2025?
+
+Our final estimand is the changepoint time $\tau$, with posterior
+distribution $$p(\tau \mid \text{data}).$$
+
+## Design Framework
+
+This study uses quasi-experimental, multi-site interrupted time series
+(ITS) with comparison design (Turner et al. 2021) using monitors inside
+the CRZ to assess stated research questions with regard to the effect of
+NYC's CBDTP on hourly $\text{PM}_{2.5}$ concentrations. In this
+framework, the introduction of congestion pricing on January 5, 2025
+serves as a time-localized policy shock (Olivei and Tenreyro 2007). We
+compare $\text{PM}_{2.5}$ levels before and after this date while
+controlling for seasonal patterns (Kim et al. 2021) and other
+time-varying factors (Jiang et al. 2024).
+
+## Key Assumptions
+
+This research is undertaken under three main assumptions:
+
+1)  No major concurrent interventions at the same time as CBDTP: We
+    assume that no other large-scale, city-wide air quality or
+    transportation policies (e.g., new low-emission zones, major fuel
+    standard changes) were implemented at the same time as congestion
+    pricing in a way that would systematically shift $\text{PM}_{2.5}$
+    trends around January 5, 2025. Potential violations include
+    unobserved shocks such as wildfires, major construction, or economic
+    disruptions that might also affect traffic or emissions. Known
+    events, such as wildfires, are controlled for by excluding days from
+    analysis.
+
+2)  Adequate control for seasonality and long-term trends: We explicitly
+    model seasonal effects (winter, spring, summer, fall) via seasonal
+    intercepts in the mean structure, so that the policy effect is
+    estimated net of broad seasonal changes in $\text{PM}_{2.5}$
+    (Touloumi et al. 2006).
+
+3)  Stationarity assumptions: While generally time-series analysis
+    relies on reasonable assumptions of stationary mean and variance
+    overtime, the gamma changepoint model implemented for this study
+    allows for different means pre-CBDTP and post-CBDTP. We assume that
+    the underlying short-term variability around those means is stable
+    within each segment.
+
+# Data
+
+PM$_{2.5}$ data analyzed in this study are collected as hourly
+measurements of PM$_{2.5}$ concentration, expressed in micrograms per
+cubic meter of air ($\mu\text{g}/\text{m}^3$), with all times recorded
+in Eastern Standard Time. The data come from two complementary
+monitoring networks that together provide a comprehensive view of air
+quality across New York City at both street-level and regional scales.
+
+PM$_{2.5}$ measurements originate from the NYC Community Air Survey's
+street-level monitors, which measure ground-level exposures
+representative of pedestrian-level air quality. Six of these monitors
+are strategically located within the CRZ at major transportation
+corridors to capture traffic-related pollution: Manhattan Bridge,
+Queensboro Bridge, Midtown West, Broadway/35th St, FDR, and Williamsburg
+Bridge. An additional eight street-level monitors are located outside
+the CRZ across multiple boroughs, providing comparison data for areas
+unaffected by the pricing policy. To ensure data consistency across
+monitoring locations and time periods, a calibration factor is applied
+to make street-level data comparable to DEC data and historical EPA
+data.
+
+Overall the city meets the National Ambient Air Quality Standard (NAAQS)
+for PM$_{2.5}$ with an annual average under 9 $\mu\text{g}/\text{m}^3$
+and a 24-hour average under 35 $\mu\text{g}/\text{m}^3$; however,
+substantial variability exists at hourly and neighborhood scales.
+Hour-to-hour PM$_{2.5}$ levels show large variation even in
+neighborhoods with the cleanest air, with levels capable of spiking to
+health-harmful concentrations.
+
+## Variable and Data Pre-Processing
+
+The key variable is hourly PM$_{2.5}$ concentration
+($\mu\text{g}/\text{m}^3$) measured across New York City air-quality
+monitoring stations from January 1, 2022, to November 13, 2025. Extreme
+outliers were detected and removed using the *despike* algorithm from
+the **oce** package, applying a median reference with a 5-point moving
+window and a threshold of *k* = 3 standard deviations. This method
+preserves legitimate high-pollution events (such as wildfire smoke
+episodes) while removing sensor anomalies, data-transmission errors, and
+extremely localized pollution spikes (e.g., a nearby fire).
+
+Missing observations which occurred intermittently when monitoring
+stations experienced downtime. These were handled through simple
+case-wise deletion. Given the dataset size (13,123 observations per
+station), more sophisticated imputation methods were unlikely to
+meaningfully improve model accuracy. No standardization or scaling was
+applied.
+
+# Methodology
+
+## Bayesian Changepoint Model
+
+This analysis employs a Bayesian changepoint model to estimate
+$\text{PM}_{2.5}$ concentration changes following the implementation of
+congestion pricing on January 5, 2025. Given the right-skewed
+distribution characteristic of environmental pollution data, we model
+hourly $\text{PM}_{2.5}$ measurements using a gamma likelihood:
+
+$$PM_{2.5_i} \sim \text{Gamma}(\alpha, \beta_i)$$
+
+where the shape parameter $\alpha$ and rate parameter $\beta_i$ govern
+the distribution of the i-th observation. The gamma distribution is
+particularly well-suited for air quality data because it (1) has support
+only positive values and (2) naturally accommodates right-skewed
+distributions. We use the shape-rate parameterization where the mean is
+defined as:
+
+$$E[PM_{2.5_i}] = \frac{\alpha}{\beta_i} = \mu_i$$
+
+This allows us to model the conditional mean $\mu_i$ as a function of
+temporal covariates while estimating the shape parameter α that
+characterizes the skewness of the data.
+
+## Mean Structure and Changepoint Formulation
+
+The conditional mean $\mu_i$ incorporates both a changepoint effect and
+seasonal variation:
+
+$$\mu_i = (\mu_{pre} + \gamma_{s(i)}) \cdot \mathbb{1}[\tau > t_i] + (\mu_{post} + \gamma_{s(i)}) \cdot \mathbb{1}[t_i \geq \tau]$$
+
+where τ represents the unknown changepoint time (in hours since January
+1, 2024), $t_i$ is the time index for observation $i$, $s(i)$ denotes
+the season of observation $i$, and $\gamma_s$ represents the
+season-specific adjustment. The indicator functions create a discrete
+switch: observations occurring before the changepoint use the
+pre-pricing mean $\mu_{pre}$, while observations after the changepoint
+use $\mu_{post}$. This specification assumes a sharp policy effect,
+which is justified given the immediate implementation of tolls at 12:00
+AM on January 5, 2025.
+
+Seasonal effects follow a reference coding scheme where winter
+(season 1) serves as the baseline with $\gamma_1 = 0$, and spring,
+summer, and fall are estimated as deviations from this reference. This
+allows direct interpretation of seasonal effects relative to winter air
+quality patterns.
+
+## Prior Specifications
+
+### Priors on Mean Parameters
+
+We specify weakly informative normal priors for both $\mu_{pre}$ and
+$\mu_{post}$:
+
+$$\mu_{pre}, \mu_{post} \sim \mathcal{N}(8, 100)$$
+
+These priors are centered at 8 $\mu\text{g}/\text{m}^3$, reflecting the
+observed empirical mean $\text{PM}_{2.5}$ concentration across NYC
+monitoring stations, with a standard deviation of 10
+$\mu\text{g}/\text{m}^3$ (precision = 1/100). This prior specification
+represents a compromise between incorporating data-driven information
+and allowing sufficient flexibility for the data to dominate inference.
+The standard deviation of 10 is large relative to the residual variation
+in the data (estimated at \~0.28 $\mu\text{g}/\text{m}^3$), ensuring
+that the likelihood—informed by thousands of hourly observations per
+station—substantially overwrites the prior. This design prevents
+prior-induced bias.
+
+### Prior on Shape Parameter
+
+The shape parameter $\alpha$ controls the degree of right-skewness in
+the gamma distribution. We specify:
+
+$$\alpha \sim \text{Gamma}(1, 0.5)$$
+
+This prior has an expected value of 2 (mean = shape/rate = 1/0.5) and
+variance of 4 (variance = shape/rate² = 1/0.25), providing a diffuse
+distribution that allows the data to substantial influence distribution
+shape.
+
+### Prior on Changepoint
+
+The changepoint $\tau$ is assigned a uniform prior over a 4 week window:
+
+$$\tau \sim \text{Uniform}(8616, 9288)$$
+
+This corresponds to December 25, 2024 00:00:00 UTC through January 22,
+2025 00:00:00 UTC (hours from the baseline date of January 1, 2024,
+00:00:00 UTC). The uniform specification represents a weakly informative
+prior that places equal probability density across the entire
+observation window without privileging any particular date. This
+approach is philosophically justified when genuine uncertainty exists
+about the precise timing of the policy effect: while congestion pricing
+officially commenced on January 5, 2025, the observable effect on air
+quality may emerge with a lag as commuting patterns adjust and driving
+behavior responds to the new tolling regime. By avoiding an overly
+informative prior centered on a specific date, this specification
+maximizes the likelihood's opportunity to identify the empirically
+optimal changepoint from the data itself, reducing the risk of
+prior-induced bias.
+
+### Priors on Seasonal Effects
+
+Seasonal adjustment terms follow:
+
+$$\gamma_1 = 0 \text{ (reference)}$$
+$$\gamma_2, \gamma_3, \gamma_4 \sim \mathcal{N}(0, 25)$$
+
+The reference coding (winter = 0) facilitates interpretation of seasonal
+effects as deviations from the winter baseline. The normal priors on
+spring, summer, and fall effects have mean 0 and variance 25 (SD ≈ 5
+$\mu\text{g}/\text{m}^3$), allowing substantial seasonal variation. With
+a raw data standard deviation of \~5.3 $\mu\text{g}/\text{m}^3$ across
+all observations, this prior permits seasonal effects spanning
+approximately ±10 $\mu\text{g}/\text{m}^3$, providing flexibility to
+capture empirically observed patterns (e.g., summer $\text{PM}_{2.5}$
+concentrations \~3–4 $\mu\text{g}/\text{m}^3$ higher than winter) while
+remaining weakly informative.
+
+## Posterior Inference and Computation
+
+Posterior inference proceeds via Markov Chain Monte Carlo (MCMC) using
+the JAGS (Just Another Gibbs Sampler) software. We run two independent
+chains with 500 adaptation iterations, 1,000 burn-in iterations, and
+3,000 sampling iterations per chain with thinning factor of 2, yielding
+3,000 posterior samples per chain for inference. This configuration
+provides approximately 6,000 effective samples for posterior
+summarization while reducing autocorrelation through thinning.
+Convergence diagnostics (Gelman-Rubin statistic $\hat{R}$) confirm
+satisfactory mixing, with values ≈ 1.0 indicating convergence to the
+stationary posterior distribution.
+
+# Results and Analysis
+
+From the posterior samples, we obtained station-specific estimates of
+pre-policy mean $\text{PM}_{2.5}$ concentrations ($\mu_{\text{pre}}$),
+post-policy means ($\mu_{\text{post}}$), policy effects
+($\Delta = \mu_{\text{post} - \mu_{\text{pre}}}$) and changepoint times
+($\tau$) from fourteen monitoring stations spanning all five boroughs.
+Table 1 in the appendix presents complete results for all monitoring
+stations.
+
+These estimates reveals substantial spatial heterogeneity in the effect
+of NYC's congestion pricing policy on $\text{PM}_{2.5}$ concentrations
+across the city's monitoring network. Eight of fourteen monitoring
+stations exhibited strong evidence of improvement in air quality
+following policy implementation, with posterior probabilities of
+improvement $P(\Delta < 0 \; | \; \text{data})$ exceeding 0.95.
+Improvements was observed at stations within lower Manhattan or in outer
+Queens along the eastern reaches of Long Island.
+
+Five stations located directly outside of the congestion relief zone, in
+Brooklyn, Queens, Staten Island, and the Bronx showed strong evidence of
+worsening air quality with $P(\Delta < 0 \; | \; \text{data}) < 0.05$,
+with effect sizes ranging from \$+0.2 \$ to
+$+2.7 \; \mu\text{g}/\text{m}^3$.
+
+One station, Midtown West, located within the congestion-pricing zone
+showed inconclusive results, with posterior probabilities near 0.50,
+indicating no clear directional change. A plausible explanation for this
+outcome is the station’s proximity to the Port Authority Bus Terminal,
+located just two blocks away. According to the Port Authority, it is the
+largest bus terminal in the nation (and among the largest in the world).
+Because the congestion-pricing policy exempts buses from tolls, bus
+traffic, and the associated PM$_{2.5}$ emissions, would be expected to
+remain relatively unchanged. As a result, any pollution reductions from
+decreased car traffic may have been masked by steady bus-related
+emissions.
+
+The mean point estimands resulting from our analysis show that the
+Central Business District Tolling Program has in fact had an effect on
+the PM$_{2.5}$ concentrations detected within the CRZ and surrounding
+areas. The overall effect (Appendix: Figure 1) across the entire CRZ
+since the implementation of CBDTP is a mean reduction of 1
+$\mu\text{g}/\text{m}^3$. In addition, air quality within Manhattan
+notably improved (Appendix: Table 2). Outside the CRZ show a modest
+increase from roughly 7.3 to 7.8 $\mu\text{g}/\text{m}^3$, an effect of
+about +0.5 $\mu\text{g}/\text{m}^3$. This translates to a net difference
+of -1.5 $\mu\text{g}/\text{m}^3$ between with CRZ stations and non CRZ
+stations.
+
+Glendale (Queens) and the Staten Island Expressway show pronounced
+worsening, with mean increases of about +2.7 $\mu\text{g}/\text{m}^3$
+and +0.8$\mu\text{g}/\text{m}^3$, respectively, and essentially zero
+posterior probability of improvement. The Hamilton Bridge, which
+connects the Bronx to Manhattan, also worsens by roughly +1.6
+$\mu\text{g}/\text{m}^3$. In contrast, Mott Haven, Queens College, and
+Van Wyck show moderate decreases (-0.3 to -0.7 $\mu\text{g}/\text{m}^3$)
+with P(improvement) ≈ 1.00.
+
+Interestingly, the outer eastern reaches of Brooklyn and Queens showed
+concurrent improvement, while the more proximal areas of Brooklyn,
+Bronx, Staten Island and Queens experienced a worsening of air quality.
+This pattern suggests some possible behavioral responses. Perhaps some
+drivers living in far outer boroughs have shifted to public transit or
+may be engaging in "park-and-ride" behavior, driving closer to Manhattan
+to parking facilities just outside the toll boundary before transferring
+to subway or bus service. This pattern also suggests that drivers who
+previously used Manhattan as a through-route may now be circumnavigating
+the island entirely, rerouting via outer borough highways to avoid the
+congestion toll. This circumnavigation behavior would concentrate
+vehicular traffic on expressways and bridges around Manhattan's
+perimeter—precisely where stations like Glendale, Staten Island
+Expressway, and Hamilton Bridge are located.
+
+Regarding the timing of the change PM$_{2.5}$ pollution, our model
+estimates the timing of the changepoint for stations within the CRZ fell
+on December 31, 2024 - most one full week sooner. While this could
+suggest that drivers were adjusting their behavior in anticipation of
+the tolls or the model is recognizing a change due to the annual NYC
+ball drop in Manhattan. This significant social and cultural event
+interrupts typical traffic flow due to avoidance and road closures.
+
+We also know that, according to MTA, 60k fewer vehicles than average
+have traveled through the CRZ since policy implementation. Furthermore,
+we observed changepoints at other stations directly following the policy
+implementation date of January 5, 2025. Therefore, we can assert that
+the reduction in PM$_{2.5}$ is causally connected to the Central
+Business District Tolling Program.
+
+# Conclusion
+
+This Bayesian changepoint analysis provides strong evidence that New
+York City's Central Business District Tolling Program reduced PM$_{2.5}$
+concentrations within the congestion relief zone by approximately 1.0
+μg/m3. However, the policy appears to have displaced rather than
+eliminated vehicular pollution, as five stations located directly
+outside of Manhattan experienced increases pollution ranging from +0.8
+to +2.7 $\mu\text{g}/\text{m}^3$ on average. Although increase in
+PM$_{2.5}$ for these stations is incredibly minor, these findings
+suggest that while congestion pricing successfully improved air quality
+for Manhattan residents and commuters, it may have shifted the pollution
+burden to neighborhoods in Brooklyn, Queens, the Bronx, and Staten
+Island. Further research is need to to detriment the true effect of
+implementing congestion pricing.
+
+# Appendix:
+
+![Distribution of pm2.5 pollution monitoring stations across New York
+City](./figures/nyc_congestion_locations_map.png)
+
+![Impact of NYC congestion pricing on PM2.5 pollution by monitoring
+station, measured by detected changepoint in mean pollution levels
+before and after
+implementation.](./figures/nyc_congestion_impact_map.png)
+
+![Mean change point for each pollution station as detected by mcmc
+change point modes with a uniform prior from December 25, 2024 to
+January 20, 2025. Color denotes the time of the change point, the size
+of the circles represent impact of
+change.](./figures/nyc_congestion_changepoint_map.png)
+
+![Density plots of PM2.5 distribution by zone pre-vs-post congestion
+pricing.](./figures/pm2.5_pre_vs_post_congestion_pricing_by_within_without_zone.png)
+
+![Density plots of PM2.5 distribution by NYC borough pre-vs-post
+congestion
+pricing.](./figures/pm2.5_pre_vs_post_congestion_pricing_by_borough.png)
+
+```{r, warning=FALSE}
+
+#| label: tbl-results
+#| tbl-cap: "Impact of congestion pricing on PM2.5 levels across NYC monitoring stations"
+#| echo: false
+#| warning: false
+#| message: false
+#| code-fold: true
+
+library(tidyverse)
+library(gt)
+library(lubridate)
+
+df <- read_csv("./tables/summary_table_all_stations.csv")
+
+df %>%
+  mutate(
+    Location = station_id,  # Remove suburb to save space
+    Zone = if_else(crz_station, "Within", "Outside"),
+    changepoint_date = as_date(changepoint_date),
+    changepoint_lower_date = as_date(changepoint_lower_date),
+    changepoint_upper_date = as_date(changepoint_upper_date)
+  ) %>%
+  select(Location, Zone, 
+         mu_pre_mean, mu_post_mean, effect_mean, 
+         prob_improvement, 
+         changepoint_lower_date, changepoint_date, changepoint_upper_date) %>%
+  gt() %>%
+  cols_label(
+    Location = "Station",
+    Zone = "Zone",
+    mu_pre_mean = "Pre",
+    mu_post_mean = "Post",
+    effect_mean = "Effect",
+    prob_improvement = "P(Imp)",
+    changepoint_lower_date = "Lower",
+    changepoint_date = "Mean",
+    changepoint_upper_date = "Upper"
+  ) %>%
+  fmt_number(
+    columns = c(mu_pre_mean, mu_post_mean, effect_mean),
+    decimals = 1
+  ) %>%
+  fmt_number(
+    columns = prob_improvement,
+    decimals = 2
+  ) %>%
+  fmt_date(
+    columns = c(changepoint_lower_date, changepoint_date, changepoint_upper_date),
+    date_style = "m_day_year"  # Shorter format
+  ) %>%
+  data_color(
+    columns = effect_mean,
+    colors = scales::col_numeric(
+      palette = c("#2166ac", "white", "#b2182b"),
+      domain = c(-2, 2)
+    )
+  ) %>%
+  tab_header(
+    title = "Table 1: NYC Congestion Pricing Impact on PM2.5 by Airmonitoring Station",
+    subtitle = "Bayesian Changepoint Analysis"
+  ) %>%
+  tab_spanner(
+    label = "PM2.5 (μg/m³)",
+    columns = c(mu_pre_mean, mu_post_mean, effect_mean)
+  ) %>%
+  tab_spanner(
+    label = "Changepoint Date (95% CI)",
+    columns = c(changepoint_lower_date, changepoint_date, changepoint_upper_date)
+  ) %>%
+  tab_style(
+    style = cell_text(weight = "bold", size = px(10)),
+    locations = cells_column_labels()
+  ) %>%
+  tab_style(
+    style = cell_text(size = px(9)),
+    locations = cells_body()
+  ) %>%
+  tab_style(
+    style = cell_text(size = px(11), weight = "bold"),
+    locations = cells_title()
+  ) %>%
+  tab_options(
+    table.font.size = px(9),
+    heading.title.font.size = px(12),
+    heading.subtitle.font.size = px(10),
+    data_row.padding = px(3),
+    column_labels.padding = px(3)
+  ) %>%
+  tab_footnote(
+    footnote = "Effect = Post - Pre. Negative = improvement. Zone: Within/Outside CRZ.",
+    locations = cells_column_labels(columns = effect_mean)
+  )
+
+```
+
+```{r, warning=FALSE}
+
+#| label: tbl-results-boroughs
+#| tbl-cap: "Impact of congestion pricing on PM2.5 levels across NYC monitoring stations"
+#| echo: false
+#| warning: false
+#| message: false
+#| code-fold: true
+
+library(tidyverse)
+library(gt)
+library(lubridate)
+
+df <- read_csv("./tables/summary_table_by_boroughs.csv")
+
+df %>%
+  mutate(
+    changepoint_date = as_date(changepoint_date),
+    changepoint_lower_date = as_date(changepoint_lower_date),
+    changepoint_upper_date = as_date(changepoint_upper_date)
+  ) %>%
+  select(suburb,
+         mu_pre_mean, mu_post_mean, effect_mean, 
+         prob_improvement, 
+         changepoint_lower_date, changepoint_date, changepoint_upper_date) %>%
+  gt() %>%
+  cols_label(
+    suburb = "Boroughs",
+    mu_pre_mean = "Pre",
+    mu_post_mean = "Post",
+    effect_mean = "Effect",
+    prob_improvement = "P(Imp)",
+    changepoint_lower_date = "Lower",
+    changepoint_date = "Mean",
+    changepoint_upper_date = "Upper"
+  ) %>%
+  fmt_number(
+    columns = c(mu_pre_mean, mu_post_mean, effect_mean),
+    decimals = 1
+  ) %>%
+  fmt_number(
+    columns = prob_improvement,
+    decimals = 2
+  ) %>%
+  fmt_date(
+    columns = c(changepoint_lower_date, changepoint_date, changepoint_upper_date),
+    date_style = "m_day_year"  # Shorter format
+  ) %>%
+  data_color(
+    columns = effect_mean,
+    colors = scales::col_numeric(
+      palette = c("#2166ac", "white", "#b2182b"),
+      domain = c(-2, 2)
+    )
+  ) %>%
+  tab_header(
+    title = "Table 2: NYC Congestion Pricing Impact on PM2.5 by Boroughs",
+    subtitle = "Bayesian Changepoint Analysis"
+  ) %>%
+  tab_spanner(
+    label = "PM2.5 (μg/m³)",
+    columns = c(mu_pre_mean, mu_post_mean, effect_mean)
+  ) %>%
+  tab_spanner(
+    label = "Changepoint Date (95% CI)",
+    columns = c(changepoint_lower_date, changepoint_date, changepoint_upper_date)
+  ) %>%
+  tab_style(
+    style = cell_text(weight = "bold", size = px(10)),
+    locations = cells_column_labels()
+  ) %>%
+  tab_style(
+    style = cell_text(size = px(9)),
+    locations = cells_body()
+  ) %>%
+  tab_style(
+    style = cell_text(size = px(11), weight = "bold"),
+    locations = cells_title()
+  ) %>%
+  tab_options(
+    table.font.size = px(9),
+    heading.title.font.size = px(12),
+    heading.subtitle.font.size = px(10),
+    data_row.padding = px(3),
+    column_labels.padding = px(3)
+  ) %>%
+  tab_footnote(
+    footnote = "Effect = Post - Pre. Negative = improvement. Zone: Within/Outside CRZ.",
+    locations = cells_column_labels(columns = effect_mean)
+  )
+
+```
+
+```{r, warning=FALSE}
+
+#| label: tbl-results-with
+#| tbl-cap: "Impact of congestion pricing on PM2.5 levels across NYC monitoring stations"
+#| echo: false
+#| warning: false
+#| message: false
+#| code-fold: true
+
+library(tidyverse)
+library(gt)
+library(lubridate)
+
+df <- read_csv("./tables/summary_table_by_Congestion.csv")
+
+df %>%
+  mutate(
+    changepoint_date = as_date(changepoint_date),
+    changepoint_lower_date = as_date(changepoint_lower_date),
+    changepoint_upper_date = as_date(changepoint_upper_date),
+    crz_station = case_when(
+      crz_station == TRUE ~ "Yes",
+      TRUE ~ "No")) %>% 
+  select(crz_station,
+         mu_pre_mean, mu_post_mean, effect_mean, 
+         prob_improvement, 
+         changepoint_lower_date, changepoint_date, changepoint_upper_date) %>%
+  gt() %>%
+  cols_label(
+    crz_station = "Within Congestion Zone",
+    mu_pre_mean = "Pre",
+    mu_post_mean = "Post",
+    effect_mean = "Effect",
+    prob_improvement = "P(Imp)",
+    changepoint_lower_date = "Lower",
+    changepoint_date = "Mean",
+    changepoint_upper_date = "Upper"
+  ) %>%
+  fmt_number(
+    columns = c(mu_pre_mean, mu_post_mean, effect_mean),
+    decimals = 1
+  ) %>%
+  fmt_number(
+    columns = prob_improvement,
+    decimals = 2
+  ) %>%
+  fmt_date(
+    columns = c(changepoint_lower_date, changepoint_date, changepoint_upper_date),
+    date_style = "m_day_year"  # Shorter format
+  ) %>%
+  data_color(
+    columns = effect_mean,
+    colors = scales::col_numeric(
+      palette = c("#2166ac", "white", "#b2182b"),
+      domain = c(-2, 2)
+    )
+  ) %>%
+  tab_header(
+    title = "Table 3: NYC Congestion Pricing Impact on PM2.5 by Congestion Pricing Zone",
+    subtitle = "Bayesian Changepoint Analysis"
+  ) %>%
+  tab_spanner(
+    label = "PM2.5 (μg/m³)",
+    columns = c(mu_pre_mean, mu_post_mean, effect_mean)
+  ) %>%
+  tab_spanner(
+    label = "Changepoint Date (95% CI)",
+    columns = c(changepoint_lower_date, changepoint_date, changepoint_upper_date)
+  ) %>%
+  tab_style(
+    style = cell_text(weight = "bold", size = px(10)),
+    locations = cells_column_labels()
+  ) %>%
+  tab_style(
+    style = cell_text(size = px(9)),
+    locations = cells_body()
+  ) %>%
+  tab_style(
+    style = cell_text(size = px(11), weight = "bold"),
+    locations = cells_title()
+  ) %>%
+  tab_options(
+    table.font.size = px(9),
+    heading.title.font.size = px(12),
+    heading.subtitle.font.size = px(10),
+    data_row.padding = px(3),
+    column_labels.padding = px(3)
+  ) %>%
+  tab_footnote(
+    footnote = "Effect = Post - Pre. Negative = improvement. Zone: Within/Outside CRZ.",
+    locations = cells_column_labels(columns = effect_mean)
+  )
+
+```

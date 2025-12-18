@@ -1,0 +1,157 @@
+---
+title: "Air Quality Data - Exploratory Analysis"
+format: html
+editor: visual
+---
+
+```{r}
+
+library(tidyverse)
+library(oce)
+library(tidycensus)
+library(tidygeocoder)
+library(zipcodeR)
+
+```
+
+```{r}
+
+all_data <- list()
+
+for (j in 2022:2025) {
+  for (i in 1:12) {
+    url <- paste0("https://raw.githubusercontent.com/nychealth/nyccas-data/refs/heads/main/hist/csv/", j, "/", i, ".csv")
+    
+    print(paste("Trying:", url))  # See what URLs are being attempted
+    
+    d <- tryCatch(read_csv(url, show_col_types = FALSE,
+                           col_types = cols(siteid = col_numeric())), 
+                  error = function(e) {
+                    print(paste("Failed:", url))
+                    return(NULL)
+                  })
+    
+    if (!is.null(d)) {
+      d$year <- j
+      d$month <- i
+      all_data[[paste0(j, "_", i)]] <- d
+      print(paste("Success:", j, "-", i))
+    }
+    Sys.sleep(1)
+    gc()
+  }
+}
+
+bind_rows(all_data) -> air_quality
+
+```
+
+```{r}
+
+read_csv("https://raw.githubusercontent.com/nychealth/nyccas-data/refs/heads/main/portal/station-new.csv") %>% 
+  reverse_geocode(lat = Latitude, long = Longitude, method = 'osm', full_results = TRUE) %>% 
+  select(SiteID, Location, loc_col, Latitude, Longitude, suburb, neighbourhood) %>% 
+  mutate(
+    crz_station = case_when(
+      Location %in% c("Queensboro Bridge", "Midtown West", "Broadway/35th St", "FDR", "Williamsburg Bridge", "Manhattan Bridge") ~ TRUE,
+      TRUE ~ FALSE
+    )
+  ) -> station_info
+
+```
+
+```{r}
+
+#write_rds(air_quality, "../data/air_quility_data.rds")
+
+```
+
+```{r}
+
+air_quality %>% 
+  filter(str_length(SiteID) > 9) %>% 
+  left_join(station_info, by = "SiteID") -> air_quality
+  
+```
+
+```{r}
+
+air_quality %>% 
+  filter(year == 2025, month %in% c(1,2,3,4)) %>% 
+  filter(crz_station == TRUE) %>% 
+  mutate(Value = despike(Value, reference = "median", n = 5, k = 2)) %>% 
+  ggplot(aes(x = ObservationTimeUTC, y = Value)) +
+  geom_point() +
+  geom_smooth(method = "lm")
+ 
+```
+
+```{r}
+
+wildfire_smoke_events <- tibble::tribble(
+  ~start_date,    ~end_date,      ~year, ~source,                           ~severity,
+  "2024-08-14",   "2024-08-20",   2024,  "Canadian wildfires",              "Moderate",
+  "2024-08-16",   "2024-08-16",   2024,  "Canadian wildfires",              "Unhealthy for Sensitive Groups",
+  "2024-11-09",   "2024-11-10",   2024,  "Local NJ/NY wildfires",           "Very Unhealthy",
+  "2025-04-24",   "2025-04-25",   2025,  "New Jersey Jones Road Fire",      "Unhealthy for Sensitive Groups",
+  "2025-06-04",   "2025-06-04",   2025,  "Canadian wildfires",              "Unhealthy for Sensitive Groups",
+  "2025-07-26",   "2025-07-27",   2025,  "Canadian wildfires",              "Unhealthy",
+  "2025-08-06",   "2025-08-07",   2025,  "Canadian wildfires (northern)",   "Unhealthy"
+) %>%
+  mutate(
+    start_date = as.Date(start_date),
+    end_date = as.Date(end_date),
+    event_id = row_number()
+  )
+
+```
+
+```{r}
+
+# Prepare wildfire data with year for coloring
+wildfire_all <- wildfire_smoke_events %>%
+  mutate(
+    start_month_day = format(start_date, "%m-%d"),
+    end_month_day = format(end_date, "%m-%d"),
+    year_factor = factor(year)
+  )
+
+# Define your date range (use different variable names to avoid conflict)
+plot_start_date <- "2024-01-01"
+plot_end_date <- "2025-12-31"
+
+# Create date sequence for x-axis breaks
+date_range <- seq(as.Date(plot_start_date), as.Date(plot_end_date), by = "day")
+month_day_range <- format(date_range, "%m-%d")
+
+# Create plot
+air_quality %>% 
+  filter(year %in% c(2024, 2025)) %>% 
+  filter(crz_station == TRUE) %>% 
+  mutate(Value = despike(Value, reference = "median", n = 5, k = 3)) %>%  # Changed to k = 3
+  mutate(date = as.Date(ObservationTimeUTC),
+         month_day = format(date, "%m-%d")) %>%
+  filter(date >= as.Date(plot_start_date) & date <= as.Date(plot_end_date)) %>%  # Filter by date range
+  group_by(year, month_day) %>%
+  summarise(avg_value = mean(Value, na.rm = TRUE), .groups = "drop") %>%
+  ggplot(aes(x = month_day, y = avg_value, color = factor(year), group = year)) +
+  geom_rect(data = wildfire_all,
+            aes(xmin = start_month_day, xmax = end_month_day, 
+                ymin = -Inf, ymax = Inf, fill = year_factor),
+            alpha = 0.2, inherit.aes = FALSE) +
+  geom_point() +
+  geom_line() +
+  geom_smooth() +
+  scale_x_discrete(
+    breaks = month_day_range[seq(1, length(month_day_range), by = 14)]  # Every 14 days
+  ) +
+  scale_fill_manual(values = c("2024" = "red", "2025" = "orange"),
+                    name = "Wildfire Year") +
+  scale_color_discrete(name = "Air Quality Year") +
+  labs(x = "Date (Month-Day)", 
+       y = "Average Value", 
+       title = "Daily Average Air Quality: 2024 vs 2025",
+       subtitle = "Shaded areas indicate wildfire smoke event periods (colored by year)") +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+```

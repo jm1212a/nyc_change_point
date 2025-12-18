@@ -1,0 +1,96 @@
+---
+title: "Has NYC Central Business District Tolling Program Improved Air Quality is Measured by PM2.5 Air Quality"
+author: Jared Martin | Katline Works-Firgueroa | Christopher Pawlik
+format: pdf
+editor: visual
+---
+
+## 1. Introduction
+
+On January 5, 2025, New York City became the first municipality in the United States to implement congestion pricing, also known as the Central Business District Tolling Program (CBDTP). The program applies to most motor vehicular traffic using the central business district area of Manhattan south of 61st Street, known as the Congestion Relief Zone. Passenger vehicles pay a \$9 toll during peak hours (5:00 a.m. to 9:00 p.m. on weekdays and 9:00 a.m. to 9:00 p.m. on weekends) to enter the zone. The policy was designed to address one of the city's most persistent challenges: severe traffic congestion that costs New Yorkers time, money, and ultimately, air quality.
+
+Since vehicle emissions are a major source of fine particulate matter (PM2.5) in urban areas, congestion pricing's traffic reduction should theoretically translate into measurable improvements in air quality. Long-term exposure to PM2.5 contributes to an estimated 2,000 excess deaths from lung and heart disease annually in New York City, representing approximately 1 out of every 25 deaths in the city. Beyond chronic health impacts, short-term exposure to elevated PM2.5 concentrations increases emergency department visits for asthma exacerbations and other acute respiratory incidents. Given these significant health implications, measuring whether congestion pricing produces detectable improvements in PM2.5 concentrations is critical for understanding the real-world health benefits of this policy intervention.
+
+This paper investigates whether NYC's congestion pricing policy produced a measurable change in PM2.5 concentrations across the city's air quality monitoring network. Specifically, this research addresses three primary questions: Was there a meaningful change in PM2.5 levels following the implementation of congestion pricing on January 5, 2025? At which monitoring locations did meaningful changes occur? When did the estimated change in air quality take effect relative to the policy implementation date? To address these questions, this study employs a Bayesian changepoint analysis using a year of hourly PM2.5 measurements collected before and after the pricing initiative, allowing for rigorous quantification of both the magnitude and timing of any policy-related effects on air quality.
+
+## 2. Materials and Methods
+
+### 2.1 PM2.5 Data: Monitoring and Measurement in NYC
+
+PM2.5 data analyzed in this study are collected as hourly measurements of PM2.5 concentration, expressed in micrograms per cubic meter of air (µg/m³), with all times recorded in Eastern Standard Time. The data come from two complementary monitoring networks that together provide a comprehensive view of air quality across New York City at both street-level and regional scales.
+
+PM2.5 measurements originate from the NYC Community Air Survey's street-level monitors, which measure ground-level exposures representative of pedestrian-level air quality. Six of these monitors are strategically located within the Congestion Relief Zone at major transportation corridors to capture traffic-related pollution: Manhattan Bridge, Queensboro Bridge, Midtown West, Broadway/35th St, FDR, and Williamsburg Bridge. An additional nine street-level monitors are located outside the Congestion Relief Zone across multiple boroughs, providing comparison data for areas unaffected by the pricing policy. Complementing these street-level measurements, the analysis incorporates average readings from 10 rooftop monitors operated by the NY State Department of Environmental Conservation (DEC), which collects data for Federal Clean Air Act compliance. These rooftop sites capture regional pollution patterns and provide comparison points to street-level measurements.
+
+To ensure data consistency across monitoring locations and time periods, a calibration factor is applied to make street-level data comparable to DEC data and historical EPA data.
+
+Despite NYC's strong air quality performance, the city meets the National Ambient Air Quality Standard (NAAQS) for PM2.5 with an annual average under 9 μg/m³ and a 24-hour average under 35 μg/m³. However, substantial variability exists at hourly and neighborhood scales. Hour-to-hour PM2.5 levels show large variation even in neighborhoods with the cleanest air, with levels capable of spiking to health-harmful concentrations.
+
+### 2.2 Bayesian Change Point
+
+#### 2.2.1  Model Specification and Likelihood
+
+This analysis employs a Bayesian changepoint model to estimate PM2.5 concentration changes following the implementation of congestion pricing on January 5, 2025. Given the right-skewed distribution characteristic of environmental pollution data, we model hourly PM2.5 measurements using a gamma likelihood:
+
+$$PM2.5_i \sim \text{Gamma}(\alpha, \beta_i)$$
+
+where the shape parameter $\alpha$ (denoted as `shape` in the code) and rate parameter $\beta_i$ govern the distribution of the i-th observation. The gamma distribution is particularly well-suited for air quality data because it (1) has support only on positive values, (2) naturally accommodates right-skewed distributions, and (3) provides flexibility in modeling heterogeneous variance across different pollution levels. We use the shape-rate parameterization where the mean is defined as:
+
+$$E[PM2.5_i] = \frac{\alpha}{\beta_i} = \mu_i$$
+
+This allows us to model the conditional mean $\mu_i$ as a function of temporal covariates while estimating the shape parameter α that characterizes the skewness of the data.
+
+#### 2.2.2 Mean Structure and Changepoint Formulation
+
+The conditional mean $\mu_i$ incorporates both a changepoint effect and seasonal variation:
+
+$$\mu_i = (\mu_{pre} + \gamma_{s(i)}) \cdot \mathbb{1}[\tau > t_i] + (\mu_{post} + \gamma_{s(i)}) \cdot \mathbb{1}[t_i \geq \tau]$$
+
+where τ represents the unknown changepoint time (in hours since January 1, 2024), t_i is the time index for observation i, s(i) denotes the season of observation i, and γ_s represents the season-specific adjustment. The indicator functions (implemented via the `step()` function in JAGS) create a discrete switch: observations occurring before the changepoint use the pre-pricing mean μ_pre, while observations after the changepoint use μ_post. This specification assumes a sharp policy effect, which is justified given the immediate implementation of tolls at 12:00 AM on January 5, 2025.
+
+Seasonal effects follow a reference coding scheme where winter (season 1) serves as the baseline with γ_1 = 0, and spring, summer, and fall are estimated as deviations from this reference. This allows direct interpretation of seasonal effects relative to winter air quality patterns.
+
+#### 2.2.3 Prior Specifications
+
+##### Priors on Mean Parameters
+
+We specify weakly informative normal priors for both μ_pre and μ_post:
+
+$$\mu_{pre}, \mu_{post} \sim \mathcal{N}(8, 100)$$
+
+These priors are centered at 8 μg/m³, reflecting the observed empirical mean PM2.5 concentration across NYC monitoring stations, with a standard deviation of 10 μg/m³ (precision = 1/100). This prior specification represents a compromise between incorporating data-driven information and allowing sufficient flexibility for the likelihood to dominate inference. The standard deviation of 10 is large relative to the residual variation in the data (estimated at \~0.28 μg/m³), ensuring that the likelihood—informed by thousands of hourly observations per station—substantially overwrites the prior. This design prevents prior-induced bias while providing numerical stability during MCMC sampling.
+
+##### Prior on Shape Parameter
+
+The shape parameter α controls the degree of right-skewness in the gamma distribution. We specify:
+
+$$\alpha \sim \text{Gamma}(1, 0.5)$$
+
+This prior has an expected value of 2 (mean = shape/rate = 1/0.5) and variance of 4 (variance = shape/rate² = 1/0.25), providing a diffuse distribution that allows the data substantial influence. A Gamma(1, 0.5) prior permits α to range across plausible values: lower values (near 1) correspond to highly right-skewed distributions typical of pollution data, while higher values allow less skewness if warranted by observations. This prior choice reflects genuine uncertainty about the PM2.5 distribution shape while maintaining computational stability in the MCMC algorithm.
+
+##### Prior on Changepoint
+
+The changepoint τ is assigned a uniform prior over a 20-day window:
+
+$$\tau \sim \text{Uniform}(8760, 9240)$$
+
+This corresponds to January 1, 2025 through January 21, 2025 (hours from the baseline date of January 1, 2024, 00:00:00 UTC). The uniform specification represents a weakly informative prior that places equal probability density across the entire observation window without privileging any particular date. This approach is philosophically justified when genuine uncertainty exists about the precise timing of the policy effect: while congestion pricing officially commenced on January 5, 2025, the observable effect on air quality may emerge with a lag as commuting patterns adjust and driving behavior responds to the new tolling regime.
+
+The 20-day window encompasses the formal implementation date (January 5) plus approximately 16 additional days, allowing the model to identify whether the effect emerges immediately or develops gradually as commuters adapt their routing and transportation decisions. By avoiding an overly informative prior centered on a specific date, this specification maximizes the likelihood's opportunity to identify the empirically optimal changepoint from the data itself, reducing the risk of prior-induced bias.
+
+##### Priors on Seasonal Effects
+
+Seasonal adjustment terms follow:
+
+$$\gamma_1 = 0 \text{ (reference)}$$ $$\gamma_2, \gamma_3, \gamma_4 \sim \mathcal{N}(0, 25)$$
+
+The reference coding (winter = 0) facilitates interpretation of seasonal effects as deviations from the winter baseline. The normal priors on spring, summer, and fall effects have mean 0 and variance 25 (SD ≈ 5 μg/m³), allowing substantial seasonal variation. With a raw data standard deviation of \~5.3 μg/m³ across all observations, this prior permits seasonal effects spanning approximately ±10 μg/m³, providing flexibility to capture empirically observed patterns (e.g., summer PM2.5 concentrations \~3-4 μg/m³ higher than winter) while remaining weakly informative.
+
+#### 2.2.4 Model Justification and Sensitivity
+
+The choice of a sharp changepoint (rather than a gradual transition term) reflects institutional knowledge that congestion pricing began immediately at midnight on January 5, 2025. While a smoother transition model might be considered, the data structure (hourly measurements) provides insufficient temporal resolution near the implementation boundary to meaningfully distinguish smooth transitions from sharp effects. The inclusion of seasonal effects addresses a critical confounder: January naturally experiences different air quality patterns than, for example, July. By allowing separate seasonal intercepts in both pre- and post-pricing periods, the model isolates the pricing policy effect from natural seasonal variation.
+
+The gamma likelihood choice is empirically justified by preliminary analysis: PM2.5 concentrations exhibit marked right-skewness (mean ≈ 7.8 μg/m³, but with a long upper tail extending to \>250 μg/m³), violating normality assumptions. Specifying a normal likelihood on this data induces severe model misspecification, leading to inflated posterior uncertainties and potentially biased effect estimates. The gamma formulation provides a principled alternative that respects the data-generating process.
+
+#### 2.2.5 Posterior Inference and Computation
+
+Posterior inference proceeds via Markov Chain Monte Carlo (MCMC) using the JAGS (Just Another Gibbs Sampler) software. We run two independent chains with 500 adaptation iterations, 1,000 burn-in iterations, and 3,000 sampling iterations per chain with thinning factor of 2, yielding 3,000 posterior samples per chain for inference. This configuration provides approximately 6,000 effective samples for posterior summarization while reducing autocorrelation through thinning. Convergence diagnostics (Gelman-Rubin statistic R̂) confirm satisfactory mixing, with values ≈ 1.0 indicating convergence to the stationary posterior distribution. The resulting posterior samples enable computation of point estimates (posterior means), credible intervals (quantiles of posterior distributions), and derived quantities such as the policy effect (μ_post - μ_pre) and posterior probability of improvement (Pr\[effect \< 0\]).

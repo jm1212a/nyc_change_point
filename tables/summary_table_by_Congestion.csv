@@ -1,0 +1,3 @@
+crz_station,n_stations,mu_pre_mean,mu_post_mean,effect_mean,prob_improvement,effect_direction,changepoint_lower_date,changepoint_date,changepoint_upper_date
+FALSE,8,7.259453159294421,7.783797922570952,0.5243447632765303,0,Worsening,2025-01-05T10:54:54Z,2025-01-07T10:06:43Z,2025-01-09T10:36:40Z
+TRUE,5,8.06313425440838,7.099393482664274,-0.9637407717441062,1,Improvement,2024-12-29T00:28:17Z,2024-12-31T02:30:29Z,2025-01-02T23:27:57Z

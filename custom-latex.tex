@@ -1,0 +1,168 @@
+% Custom LaTeX for GOVT-618 Project
+
+% Font for text and math 
+\usepackage{newtxtext,newtxmath}
+
+% Format for UTF-8 characters
+\usepackage[utf8]{inputenc}
+
+% --- Unicode to LaTeX mappings ---
+
+% Resolving specific errors
+\DeclareUnicodeCharacter{0302}{} 
+
+% Already needed / seen in log
+\DeclareUnicodeCharacter{03BC}{\ensuremath{\mu}}      % μ 
+\DeclareUnicodeCharacter{03B1}{\ensuremath{\alpha}}   % α 
+
+% Very common in stats / econometrics
+\DeclareUnicodeCharacter{03B2}{\ensuremath{\beta}}    % β
+\DeclareUnicodeCharacter{03B3}{\ensuremath{\gamma}}   % γ
+\DeclareUnicodeCharacter{03C3}{\ensuremath{\sigma}}   % σ
+\DeclareUnicodeCharacter{03BB}{\ensuremath{\lambda}}  % λ
+\DeclareUnicodeCharacter{03C0}{\ensuremath{\pi}}      % π
+\DeclareUnicodeCharacter{03B4}{\ensuremath{\delta}}   % δ
+\DeclareUnicodeCharacter{03B8}{\ensuremath{\theta}}   % θ
+\DeclareUnicodeCharacter{03C4}{\ensuremath{\tau}}     % τ
+\DeclareUnicodeCharacter{03C6}{\ensuremath{\phi}}     % φ
+
+% Micro sign
+\DeclareUnicodeCharacter{00B5}{\ensuremath{\mu}}      % µ
+
+% Common superscripts if they sneak in from copy/paste
+\DeclareUnicodeCharacter{00B2}{\textsuperscript{2}}   % ²
+\DeclareUnicodeCharacter{00B3}{\textsuperscript{3}}   % ³
+
+% Common math relation symbols
+\DeclareUnicodeCharacter{2264}{\ensuremath{\leq}}     % ≤
+\DeclareUnicodeCharacter{2265}{\ensuremath{\geq}}     % ≥
+\DeclareUnicodeCharacter{2260}{\ensuremath{\neq}}     % ≠
+\DeclareUnicodeCharacter{2248}{\ensuremath{\approx}}  % ≈
+
+% Common operation symbols
+\DeclareUnicodeCharacter{00B1}{\ensuremath{\pm}}      % ±
+\DeclareUnicodeCharacter{00D7}{\ensuremath{\times}}   % ×
+\DeclareUnicodeCharacter{00F7}{\ensuremath{\div}}     % ÷
+
+% Other useful symbols
+\DeclareUnicodeCharacter{221E}{\ensuremath{\infty}}   % ∞
+\DeclareUnicodeCharacter{2202}{\ensuremath{\partial}} % ∂
+\DeclareUnicodeCharacter{2208}{\ensuremath{\in}}      % ∈
+\DeclareUnicodeCharacter{2209}{\ensuremath{\notin}}   % ∉
+\DeclareUnicodeCharacter{220F}{\ensuremath{\prod}}    % ∏
+\DeclareUnicodeCharacter{2211}{\ensuremath{\sum}}     % ∑
+\DeclareUnicodeCharacter{222B}{\ensuremath{\int}}     % ∫
+\DeclareUnicodeCharacter{25B3}{\ensuremath{\triangle}}% △
+\DeclareUnicodeCharacter{00B0}{\ensuremath{{}^\circ}} % °
+
+% Full lowercase Greek
+\DeclareUnicodeCharacter{03B1}{\ensuremath{\alpha}}   % α
+\DeclareUnicodeCharacter{03B2}{\ensuremath{\beta}}    % β
+\DeclareUnicodeCharacter{03B3}{\ensuremath{\gamma}}   % γ
+\DeclareUnicodeCharacter{03B4}{\ensuremath{\delta}}   % δ
+\DeclareUnicodeCharacter{03B5}{\ensuremath{\varepsilon}} % ε
+\DeclareUnicodeCharacter{03B6}{\ensuremath{\zeta}}    % ζ
+\DeclareUnicodeCharacter{03B7}{\ensuremath{\eta}}     % η
+\DeclareUnicodeCharacter{03B8}{\ensuremath{\theta}}   % θ
+\DeclareUnicodeCharacter{03B9}{\ensuremath{\iota}}    % ι
+\DeclareUnicodeCharacter{03BA}{\ensuremath{\kappa}}   % κ
+\DeclareUnicodeCharacter{03BB}{\ensuremath{\lambda}}  % λ
+\DeclareUnicodeCharacter{03BC}{\ensuremath{\mu}}      % μ
+\DeclareUnicodeCharacter{03BD}{\ensuremath{\nu}}      % ν
+\DeclareUnicodeCharacter{03BE}{\ensuremath{\xi}}      % ξ
+\DeclareUnicodeCharacter{03BF}{\ensuremath{o}}        % ο 
+\DeclareUnicodeCharacter{03C0}{\ensuremath{\pi}}      % π
+\DeclareUnicodeCharacter{03C1}{\ensuremath{\rho}}     % ρ
+\DeclareUnicodeCharacter{03C2}{\ensuremath{\varsigma}}% ς
+\DeclareUnicodeCharacter{03C3}{\ensuremath{\sigma}}   % σ
+\DeclareUnicodeCharacter{03C4}{\ensuremath{\tau}}     % τ
+\DeclareUnicodeCharacter{03C5}{\ensuremath{\upsilon}} % υ
+\DeclareUnicodeCharacter{03C6}{\ensuremath{\phi}}     % φ
+\DeclareUnicodeCharacter{03C7}{\ensuremath{\chi}}     % χ
+\DeclareUnicodeCharacter{03C8}{\ensuremath{\psi}}     % ψ
+\DeclareUnicodeCharacter{03C9}{\ensuremath{\omega}}   % ω
+
+% Common uppercase Greek (stats / math)
+\DeclareUnicodeCharacter{0393}{\ensuremath{\Gamma}}   % Γ
+\DeclareUnicodeCharacter{0394}{\ensuremath{\Delta}}   % Δ
+\DeclareUnicodeCharacter{0398}{\ensuremath{\Theta}}   % Θ
+\DeclareUnicodeCharacter{039B}{\ensuremath{\Lambda}}  % Λ
+\DeclareUnicodeCharacter{039E}{\ensuremath{\Xi}}      % Ξ
+\DeclareUnicodeCharacter{03A0}{\ensuremath{\Pi}}      % Π
+\DeclareUnicodeCharacter{03A3}{\ensuremath{\Sigma}}   % Σ
+\DeclareUnicodeCharacter{03A6}{\ensuremath{\Phi}}     % Φ
+\DeclareUnicodeCharacter{03A8}{\ensuremath{\Psi}}     % Ψ
+\DeclareUnicodeCharacter{03A9}{\ensuremath{\Omega}}   % Ω
+
+% Common combining accents 
+\DeclareUnicodeCharacter{0300}{\grave{}}   % ̀  (combining grave)
+\DeclareUnicodeCharacter{0301}{\acute{}}   % ́  (combining acute)
+\DeclareUnicodeCharacter{0302}{\hat{}}     % ̂  (combining circumflex)
+\DeclareUnicodeCharacter{0303}{\tilde{}}   % ̃  (combining tilde)
+\DeclareUnicodeCharacter{0304}{\bar{}}     % ̄  (combining macron)
+\DeclareUnicodeCharacter{0307}{\dot{}}     % ̇  (combining dot above)
+\DeclareUnicodeCharacter{0308}{\ddot{}}    % ̈  (combining diaeresis)
+\DeclareUnicodeCharacter{030C}{\check{}}   % ̌  (combining caron)
+
+
+% Double spacing applied to entire document 
+\usepackage{setspace}
+\AtBeginDocument{\doublespacing} 
+
+% Full justification
+\usepackage{ragged2e}
+\AtBeginDocument{\justifying}
+
+% Section heading and subsection heading formatting
+\usepackage{titlesec}
+\titleformat{\section}
+  {\normalfont\Large\bfseries}
+  {\thesection}{1em}{}
+
+\titleformat{\subsection}
+  {\normalfont\normalsize\bfseries}
+  {\thesubsection}{1em}{}
+
+\titleformat{\subsubsection}
+  {\normalfont\normalsize}
+  {\thesubsubsection}{1em}{}
+  
+\titleformat{\paragraph}
+  {\normalfont\normalsize\bfseries}
+  {\theparagraph}{1em}{}
+
+\titleformat{\subparagraph}
+  {\normalfont\normalsize\bfseries}
+  {\thesubparagraph}{1em}{}
+
+% Spacing for paragraph/subparagraph headings
+\titlespacing*{\paragraph}{0pt}{1ex plus .2ex minus .2ex}{1em}
+\titlespacing*{\subparagraph}{0pt}{1ex plus .2ex minus .2ex}{1em}
+
+% TOC formatting
+\usepackage{tocloft}
+\renewcommand{\cfttoctitlefont}{\Large\bfseries}
+\setlength{\cftbeforetoctitleskip}{-1em}
+\setlength{\cftaftertoctitleskip}{1em}
+
+% Header and footer with page numbers
+\usepackage{fancyhdr}
+\usepackage{graphicx}
+
+\pagestyle{fancy}
+\fancyhf{} 
+
+% Center footer page number
+\fancyfoot[C]{\thepage}
+
+% Course and title in footer
+\fancyfoot[L]{GOVT-618}
+\fancyfoot[R]{Tolls and Tiny Particles}
+
+% First page and TOC style
+\fancypagestyle{plain}{
+  \fancyhf{}
+  \fancyfoot[C]{\thepage}
+  \fancyfoot[L]{}
+  \fancyfoot[R]{}
+}

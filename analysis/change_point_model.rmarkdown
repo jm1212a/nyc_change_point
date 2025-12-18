@@ -1,0 +1,783 @@
+---
+title: "Model"
+format: html
+editor: visual
+---
+
+```{r}
+
+library(tidyverse)
+library(rjags)
+library(leaflet)
+
+```
+
+# Reading in Data & Preparing Data
+
+```{r}
+
+read_rds("../data/air_quility_data.rds") %>% 
+  mutate(datetime = ObservationTimeUTC,
+         post_pricing = ifelse(datetime >= "2025-01-05 05:00:00", 1, 0),
+         pm25 = Value, 
+         season = case_when(
+           month %in% c(12, 1, 2) ~ 1, # Winter
+           month %in% c(3, 4, 5) ~ 2, # Spring
+           month %in% c(6, 7, 8) ~ 3, # Summer
+           month %in% c(9, 10, 11) ~ 4 # Fall
+           ),
+         time_index = as.numeric(difftime(datetime, min(datetime), units = "hours"))) %>%
+  select(-Value) %>% 
+  filter(Location != "NA") %>% 
+  arrange(datetime) -> air_quality_total
+
+sum(air_quality_total$post_pricing == 0)
+sum(air_quality_total$post_pricing == 1)
+
+unique(air_quality_total$Location)
+
+```
+
+# Visulazation of data
+
+```{r}
+
+hist(air_quality_total$pm25, 
+     breaks = 100,
+     main = "Histogram of Total Air Quality PM 2.5 Across All Stations",
+     xlab = "PM 2.5 (µg/m³)",
+     ylab = "Frequency")
+
+mean(air_quality_total$pm25)
+
+air_quality_total %>%
+  group_by(season) %>%
+  summarise(mean_pm25 = mean(pm25, na.rm = TRUE), .groups = 'drop') -> mean
+
+air_quality_total %>% 
+  mutate(season = factor(season,
+                        levels = c(1, 2, 3, 4),
+                        labels = c("Winter", "Spring", "Summer", "Fall"))) %>%
+  ggplot(aes(x = pm25, fill = season)) +
+  geom_histogram(bins = 100, alpha = 0.6) +
+  facet_wrap(~season) +
+  geom_vline(data = mean %>% 
+               mutate(season = factor(season,
+                                     levels = c(1, 2, 3, 4),
+                                     labels = c("Winter", "Spring", "Summer", "Fall"))),
+             aes(xintercept = mean_pm25), 
+             color = "red", linetype = "dashed", size = 1) +
+  geom_text(data = mean %>% 
+              mutate(season = factor(season,
+                                    levels = c(1, 2, 3, 4),
+                                    labels = c("Winter", "Spring", "Summer", "Fall"))),
+            aes(x = mean_pm25, y = Inf, label = round(mean_pm25, 2)),
+            vjust = 1.5, hjust = -0.5, color = "red", size = 4) +
+  labs(title = "Total NYC PM2.5 Pollution by Season") +
+  theme_minimal()
+```
+
+# Model - Know Change Point Seasonly Diffrences
+
+Controlling for seasonality - very weak un-informed priors for seasonality difrences and pm25.We have so much data.
+
+```{r}
+
+model_code <- "
+model{
+
+for (i in 1:n){
+  pm25[i] ~ dgamma(shape, rate[i])
+  rate[i] <- shape / mu[i]
+  mu[i] <- (mu_pre + season_effect[season[i]]) * step(0.5 - post_pricing[i]) + 
+          (mu_post + season_effect[season[i]]) * step(post_pricing[i] - 0.5)
+}
+  mu_pre ~ dnorm(8, 1/100)
+  mu_post ~ dnorm(8, 1/100)
+  shape ~ dgamma(2, 0.1)
+  
+  season_effect[1] <- 0 # Winter
+  season_effect[2] ~ dnorm(0, 1/25) # Spring
+  season_effect[3] ~ dnorm(0, 1/25) # Summer
+  season_effect[4] ~ dnorm(0, 1/25) # Fall
+  
+  effect <- mu_post - mu_pre
+}
+"
+
+writeLines(model_code, "changepoint_model.bugs")
+
+```
+
+## Testing on One Station
+
+```{r}
+
+air_quality_total %>% 
+  filter(Location == "Van Wyck") -> air_quality
+
+list( pm25 = air_quality$pm25, post_pricing = air_quality$post_pricing, 
+      season = air_quality$season, n = nrow(air_quality)) -> jags_data
+
+jags.model("changepoint_model.bugs", data = jags_data, n.chains = 3, 
+           n.adapt = 1000) -> model
+
+update(model, 5000)
+
+
+coda.samples(model, variable.names = c("mu_pre", "mu_post", "effect", "season_effect"), 
+             n.iter = 5000, thin = 2) -> samples
+
+```
+
+### Results
+
+```{r}
+
+summary(samples)
+
+```
+
+```{r}
+
+# Examine diagnostics
+plot(samples[, "mu_pre"])
+plot(samples[, "mu_post"])
+plot(samples[, "effect"])
+traceplot(samples)
+
+```
+
+```{r}
+
+samples_matrix <- as.matrix(samples)
+
+effect_samples <- samples_matrix[, "effect"]
+
+mean(samples_matrix[, "effect"])
+sd(samples_matrix[, "effect"])
+quantile(samples_matrix[, "effect"], c(0.025, 0.975))
+mean(samples_matrix[, "effect"] < 0)
+
+```
+
+### Seasonal Visualizing the Seasonal Effect
+
+```{r}
+
+season_effects <- data.frame(
+  season = c("Winter", "Spring", "Summer", "Fall"),
+  mean = c(0, mean(samples_matrix[, "season_effect[2]"]),
+           mean(samples_matrix[, "season_effect[3]"]),
+           mean(samples_matrix[, "season_effect[4]"])),
+  lower = c(0, quantile(samples_matrix[, "season_effect[2]"], 0.025),
+            quantile(samples_matrix[, "season_effect[3]"], 0.025),
+            quantile(samples_matrix[, "season_effect[4]"], 0.025)),
+  upper = c(0, quantile(samples_matrix[, "season_effect[2]"], 0.975),
+            quantile(samples_matrix[, "season_effect[3]"], 0.975),
+            quantile(samples_matrix[, "season_effect[4]"], 0.975))
+)
+
+ggplot(season_effects, aes(x = reorder(season, mean), y = mean)) +
+  geom_point(size = 3) +
+  geom_errorbar(aes(ymin = lower, ymax = upper), width = 0.2) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  labs(x = "Season", y = "Effect on PM2.5 (μg/m³)") +
+  theme_minimal()
+
+```
+
+## Looping Through Each Station
+
+Same model as above just for all stations.
+
+```{r}
+
+run_changepoint_analysis <- function(station, pm_data, output_dir = "station_results"){
+  
+  pm_data %>% 
+    filter(Location == station) -> station_data
+  
+  list(pm25 = station_data$pm25, post_pricing = station_data$post_pricing, 
+       season = station_data$season, n = nrow(station_data)) -> jags_data
+  
+  jags.model("changepoint_model.bugs", data = jags_data, n.chains = 2, 
+             n.adapt = 500) -> model
+  
+  update(model, 1000)
+  
+  coda.samples(model, variable.names = c("mu_pre", "mu_post", "effect"), 
+               n.iter = 3000, thin = 2) -> samples
+  
+  samples_matrix <- as.matrix(samples)
+  
+  result <- tibble(
+    station_id = station,
+    mu_pre_mean = mean(samples_matrix[, "mu_pre"]),
+    mu_pre_sd = sd(samples_matrix[, "mu_pre"]),
+    mu_post_mean = mean(samples_matrix[, "mu_post"]),
+    mu_post_sd = sd(samples_matrix[, "mu_post"]),
+    effect_mean = mean(samples_matrix[, "effect"]),
+    effect_sd = sd(samples_matrix[, "effect"]),
+    effect_lower = quantile(samples_matrix[, "effect"], 0.025),
+    effect_upper = quantile(samples_matrix[, "effect"], 0.975),
+    prob_improvement = mean(samples_matrix[, "effect"] < 0)
+  )
+  
+  # Save samples and results for this station
+  clean_station_name <- gsub(" ", "_", station)%>%
+    gsub("/", "_", .)
+  
+  saveRDS(samples, file.path(output_dir, paste0(clean_station_name, 
+                                                "_samples.rds")))
+  saveRDS(result, file.path(output_dir, paste0(clean_station_name, 
+                                               "_summary.rds")))
+  
+  rm(model, samples, samples_matrix, jags_data)
+  gc()
+  
+  print(paste("Completed:", station))
+  return(result)
+}
+
+all_stations <- unique(air_quality_total$Location)
+
+results <- map_df(all_stations, 
+                  ~run_changepoint_analysis(.x, air_quality_total,
+                                            "../data/station_mcmc_results"))
+
+```
+
+# Model - Unknown Change Point and seasonal variations.
+
+```{r}
+
+model_code <- "
+model {
+  for (i in 1:n) {
+    pm25[i] ~ dgamma(shape, rate[i])
+    rate[i] <- shape / mu[i]
+    
+    mu[i] <- (mu_pre + season_effect[season[i]]) * step(changepoint - time_index[i]) +
+             (mu_post + season_effect[season[i]]) * step(time_index[i] - changepoint)
+  }
+  
+  mu_pre ~ dnorm(8, 1/100)
+  mu_post ~ dnorm(8, 1/100)
+  shape ~ dgamma(1, 0.5)
+  
+  changepoint ~ dunif(8616, 9288)
+  
+  season_effect[1] <- 0
+  season_effect[2] ~ dnorm(0, 1/25)
+  season_effect[3] ~ dnorm(0, 1/25)
+  season_effect[4] ~ dnorm(0, 1/25)
+  
+  effect <- mu_post - mu_pre
+}
+"
+
+writeLines(model_code, "changepoint_model.bugs")
+
+```
+
+### Looping through all the stations
+
+```{r}
+
+run_changepoint_analysis <- function(station, pm_data, output_dir = "station_results"){
+  
+  pm_data %>% 
+    filter(Location == station) -> station_data
+  
+  list(pm25 = station_data$pm25, 
+       time_index = station_data$time_index, 
+       time_centered = station_data$time_centered, 
+       season = station_data$season, 
+       n = nrow(station_data)) -> jags_data
+  
+  jags.model("changepoint_model.bugs", 
+             data = jags_data, 
+             n.chains = 2, 
+             n.adapt = 500) -> model
+  
+  update(model, 1000)
+  
+  coda.samples(model, 
+               variable.names = c("mu_pre", "mu_post", "effect", "changepoint"), 
+               n.iter = 3000, 
+               thin = 2) -> samples
+  
+  samples_matrix <- as.matrix(samples)
+  
+  result <- tibble(
+      station_id = station,
+      mu_pre_mean = mean(samples_matrix[, "mu_pre"]),
+      mu_pre_sd = sd(samples_matrix[, "mu_pre"]),
+      mu_post_mean = mean(samples_matrix[, "mu_post"]),
+      mu_post_sd = sd(samples_matrix[, "mu_post"]),
+      changepoint_mean = mean(samples_matrix[, "changepoint"]),
+      changepoint_sd = sd(samples_matrix[, "changepoint"]),
+      changepoint_lower = quantile(samples_matrix[, "changepoint"], 0.025),
+      changepoint_upper = quantile(samples_matrix[, "changepoint"], 0.975),
+      effect_mean = mean(samples_matrix[, "effect"]),
+      effect_sd = sd(samples_matrix[, "effect"]),
+      effect_lower = quantile(samples_matrix[, "effect"], 0.025),
+      effect_upper = quantile(samples_matrix[, "effect"], 0.975),
+      prob_improvement = mean(samples_matrix[, "effect"] < 0)
+    )
+  
+  # Save samples and results for this station
+  clean_station_name <- gsub(" ", "_", station)%>%
+    gsub("/", "_", .)
+  
+  saveRDS(samples, file.path(output_dir, paste0(clean_station_name, 
+                                                "_samples.rds")))
+  saveRDS(result, file.path(output_dir, paste0(clean_station_name, 
+                                               "_summary.rds")))
+  
+  rm(model, samples, samples_matrix, jags_data)
+  gc()
+  
+  print(paste("Completed:", station))
+  return(result)
+}
+
+all_stations <- unique(air_quality_total$Location)
+
+results <- map_df(all_stations, 
+                  ~run_changepoint_analysis(.x, air_quality_total,
+                                            "../data/station_mcmc_results_with_unknown_change"))
+
+```
+
+
+
+### Summary Tables
+
+```{r}
+
+read_csv("../data/all_stations_combined_samples.csv") %>% 
+  filter(station != "Hunt's Point") -> combined_sample_data
+
+read_csv("../data/all_stations_changepoint_summary.csv") %>% 
+  filter(station_id != "Hunt's Point") -> combined_summary
+  
+```
+## Summary Tables
+
+#### All Staions
+
+```{r}
+
+combined_summary %>%
+  mutate(
+    base_date = as.POSIXct("2024-01-01 00:00:00", tz = "UTC"),
+    changepoint_date = base_date + (changepoint_mean * 3600),
+    changepoint_date_formatted = format(changepoint_date, "%Y-%m-%d %H:%M UTC"),
+    changepoint_lower_date = base_date + (changepoint_lower * 3600),
+    changepoint_lower_formatted = format(changepoint_lower_date, "%Y-%m-%d %H:%M UTC"),
+    changepoint_upper_date = base_date + (changepoint_upper * 3600),
+    changepoint_upper_formatted = format(changepoint_upper_date, "%Y-%m-%d %H:%M UTC"),
+    effect_direction = ifelse(effect_mean < 0, "Improvement", "Worsening")
+  ) %>%
+  left_join(
+    air_quality_total %>% 
+      distinct(Location, Latitude, Longitude, suburb, crz_station), 
+    by = c("station_id" = "Location"))  %>%
+  select(-mu_pre_sd, -mu_post_sd, -changepoint_mean, -changepoint_sd, -changepoint_lower, -changepoint_upper,
+         -effect_sd, - effect_lower, - effect_upper, -base_date, -changepoint_date_formatted,
+         -changepoint_lower_formatted, -changepoint_upper_formatted) %>% 
+  select(station_id, suburb, crz_station, mu_pre_mean, mu_post_mean, effect_mean, prob_improvement,
+         effect_direction,
+         changepoint_lower_date,
+         changepoint_date, changepoint_upper_date) -> major_table
+
+  write_csv(major_table,"../tables/summary_table_all_stations.csv")
+  
+```
+
+#### Summary table by borough
+
+```{r}
+
+names(combined_sample_data)
+
+combined_sample_data %>%
+  left_join(
+    air_quality_total %>% 
+      distinct(Location, Latitude, Longitude, suburb, crz_station), 
+    by = c("station" = "Location")
+  ) %>% 
+  filter(!is.na(suburb)) %>%
+  # Step 1: For each iteration, average across stations within suburb
+  group_by(iteration, suburb) %>%
+  summarise(
+    n_stations = n_distinct(station),  # Count stations per borough
+    mu_pre = mean(mu_pre),
+    mu_post = mean(mu_post),
+    changepoint = mean(changepoint),
+    effect = mean(effect),
+    .groups = "drop"
+  ) %>%
+  # Step 2: Now summarize across iterations for each suburb
+  group_by(suburb) %>%
+  summarise(
+      n_stations = first(n_stations),  # Take the station count (same for all iterations)
+      mu_pre_mean = mean(mu_pre),
+      mu_pre_sd = sd(mu_pre),
+      mu_post_mean = mean(mu_post),
+      mu_post_sd = sd(mu_post),
+      changepoint_mean = mean(changepoint),
+      changepoint_sd = sd(changepoint),
+      changepoint_lower = quantile(changepoint, 0.025),
+      changepoint_upper = quantile(changepoint, 0.975),
+      effect_mean = mean(effect),
+      effect_sd = sd(effect),
+      effect_lower = quantile(effect, 0.025),
+      effect_upper = quantile(effect, 0.975),
+      prob_improvement = mean(effect < 0)
+  ) %>%
+  mutate(
+    base_date = as.POSIXct("2024-01-01 00:00:00", tz = "UTC"),
+    changepoint_date = base_date + (changepoint_mean * 3600),
+    changepoint_date_formatted = format(changepoint_date, "%Y-%m-%d %H:%M UTC"),
+    changepoint_lower_date = base_date + (changepoint_lower * 3600),
+    changepoint_lower_formatted = format(changepoint_lower_date, "%Y-%m-%d %H:%M UTC"),
+    changepoint_upper_date = base_date + (changepoint_upper * 3600),
+    changepoint_upper_formatted = format(changepoint_upper_date, "%Y-%m-%d %H:%M UTC"),
+    effect_direction = ifelse(effect_mean < 0, "Improvement", "Worsening")
+  ) %>%
+  select(-mu_pre_sd, -mu_post_sd, -changepoint_mean, -changepoint_sd, -changepoint_lower, -changepoint_upper,
+         -effect_sd, - effect_lower, - effect_upper, -base_date, -changepoint_date_formatted,
+         -changepoint_lower_formatted, -changepoint_upper_formatted) %>% 
+  select(suburb, n_stations, mu_pre_mean, mu_post_mean, effect_mean, prob_improvement, effect_direction, 
+         changepoint_lower_date, changepoint_date, changepoint_upper_date) %>% 
+  write_csv("../tables/summary_table_by_boroughs.csv")
+
+```
+#### Summary table by within or outsited the congestion zone
+
+```{r}
+
+combined_sample_data %>%
+  left_join(
+    air_quality_total %>% 
+      distinct(Location, Latitude, Longitude, suburb, crz_station), 
+    by = c("station" = "Location")
+  ) %>% 
+  filter(!is.na(crz_station)) %>%
+  # Step 1: For each iteration, average across stations within crz_station group
+  group_by(iteration, crz_station) %>%
+  summarise(
+    n_stations = n_distinct(station),  # Count stations per group
+    mu_pre = mean(mu_pre),
+    mu_post = mean(mu_post),
+    changepoint = mean(changepoint),
+    effect = mean(effect),
+    .groups = "drop"
+  ) %>%
+  # Step 2: Now summarize across iterations for each crz_station group
+  group_by(crz_station) %>%
+  summarise(
+      n_stations = first(n_stations),  # Take the station count
+      mu_pre_mean = mean(mu_pre),
+      mu_pre_sd = sd(mu_pre),
+      mu_post_mean = mean(mu_post),
+      mu_post_sd = sd(mu_post),
+      changepoint_mean = mean(changepoint),
+      changepoint_sd = sd(changepoint),
+      changepoint_lower = quantile(changepoint, 0.025),
+      changepoint_upper = quantile(changepoint, 0.975),
+      effect_mean = mean(effect),
+      effect_sd = sd(effect),
+      effect_lower = quantile(effect, 0.025),
+      effect_upper = quantile(effect, 0.975),
+      prob_improvement = mean(effect < 0)
+  ) %>%
+  mutate(
+    base_date = as.POSIXct("2024-01-01 00:00:00", tz = "UTC"),
+    changepoint_date = base_date + (changepoint_mean * 3600),
+    changepoint_date_formatted = format(changepoint_date, "%Y-%m-%d %H:%M UTC"),
+    changepoint_lower_date = base_date + (changepoint_lower * 3600),
+    changepoint_lower_formatted = format(changepoint_lower_date, "%Y-%m-%d %H:%M UTC"),
+    changepoint_upper_date = base_date + (changepoint_upper * 3600),
+    changepoint_upper_formatted = format(changepoint_upper_date, "%Y-%m-%d %H:%M UTC"),
+    effect_direction = ifelse(effect_mean < 0, "Improvement", "Worsening")
+  ) %>%
+  select(-mu_pre_sd, -mu_post_sd, -changepoint_mean, -changepoint_sd, -changepoint_lower, -changepoint_upper,
+         -effect_sd, - effect_lower, - effect_upper, -base_date, -changepoint_date_formatted,
+         -changepoint_lower_formatted, -changepoint_upper_formatted) %>% 
+  select(crz_station, n_stations, mu_pre_mean, mu_post_mean, effect_mean, prob_improvement, effect_direction,
+         changepoint_lower_date, changepoint_date, changepoint_upper_date) %>% 
+  write_csv("../tables/summary_table_by_Congestion.csv")
+
+```
+
+## Maps
+
+```{r}
+library(ggspatial)
+library(ggplot2)
+library(sf)
+
+# Prepare the data
+map_data <- combined_summary %>%
+  mutate(
+    base_date = as.POSIXct("2024-01-01 00:00:00", tz = "UTC"),
+    changepoint_date = base_date + (changepoint_mean * 3600),
+    changepoint_date_formatted = format(changepoint_date, "%Y-%m-%d %H:%M UTC"),
+    changepoint_lower_date = base_date + (changepoint_lower * 3600),
+    changepoint_lower_formatted = format(changepoint_lower_date, "%Y-%m-%d %H:%M UTC"),
+    changepoint_upper_date = base_date + (changepoint_upper * 3600),
+    changepoint_upper_formatted = format(changepoint_upper_date, "%Y-%m-%d %H:%M UTC"),
+    effect_direction = ifelse(effect_mean < 0, "Improvement", "Worsening")
+  ) %>%
+  left_join(
+    air_quality_total %>% 
+      distinct(Location, Latitude, Longitude), 
+    by = c("station_id" = "Location")
+  )%>%
+  st_as_sf(coords = c("Longitude", "Latitude"), crs = 4326)
+
+# Prepare the data
+map_data <- combined_summary %>%
+  mutate(
+    base_date = as.POSIXct("2024-01-01 00:00:00", tz = "UTC"),
+    changepoint_date = base_date + (changepoint_mean * 3600),
+    changepoint_date_formatted = format(changepoint_date, "%Y-%m-%d %H:%M UTC"),
+    changepoint_lower_date = base_date + (changepoint_lower * 3600),
+    changepoint_lower_formatted = format(changepoint_lower_date, "%Y-%m-%d %H:%M UTC"),
+    changepoint_upper_date = base_date + (changepoint_upper * 3600),
+    changepoint_upper_formatted = format(changepoint_upper_date, "%Y-%m-%d %H:%M UTC"),
+    effect_direction = ifelse(effect_mean < 0, "Improvement", "Worsening"),
+    # Grey out if not statistically significant
+    significant = prob_improvement > 0.9 | prob_improvement < 0.1,
+    plot_color = case_when(
+      !significant ~ "Not Significant",
+      effect_direction == "Improvement" ~ "Improvement",
+      effect_direction == "Worsening" ~ "Worsening"
+    )
+  ) %>%
+  left_join(
+    air_quality_total %>% 
+      distinct(Location, Latitude, Longitude), 
+    by = c("station_id" = "Location")
+  ) %>%
+  st_as_sf(coords = c("Longitude", "Latitude"), crs = 4326)
+
+coords <- st_coordinates(map_data)
+
+```
+
+#### Mapping Effect of pm2.5 Polution
+```{r}
+
+ggplot() +
+  annotation_map_tile(type = "cartolight", zoomin = 0) +
+  geom_sf(data = map_data,
+          aes(size = abs(effect_mean), fill = plot_color),
+          color = "black",  # Black outline
+          alpha = 0.7,
+          shape = 21) +  # Use shape 21 for fillable points
+  scale_fill_manual(
+    values = c("Improvement" = "green", 
+               "Worsening" = "red", 
+               "Not Significant" = "grey50"),
+    name = "Effect Direction"
+  ) +
+  scale_size_continuous(range = c(3, 15), name = "Effect Size (μg/m³)") +
+  labs(
+    title = "NYC Congestion Pricing Impact on PM2.5 by Station",
+    subtitle = "Grey = prob of change between 0.01 and 0.99"
+  ) +
+  theme_minimal()
+
+ggsave("../figures/nyc_congestion_impact_map.png", 
+       width = 10, height = 8, dpi = 300)
+
+```
+
+#### Maping Changepiont Timming
+```{r}
+
+map_data_sig <- map_data %>% filter(significant)
+map_data_not_sig <- map_data %>% filter(!significant)
+
+ggplot() +
+  annotation_map_tile(type = "cartolight", zoomin = 0) +
+  # Grey out non-significant stations first
+  geom_sf(data = map_data_not_sig,
+          aes(size = abs(effect_mean)),
+          fill = "grey70",
+          color = "black",
+          alpha = 0.5,
+          shape = 21) +
+  # Then plot significant stations colored by changepoint date
+  geom_sf(data = map_data_sig,
+          aes(size = abs(effect_mean), fill = changepoint_date),
+          color = "black",
+          alpha = 0.7,
+          shape = 21) +
+  scale_fill_viridis_c(
+    name = "Mean Changepoint Date",
+    labels = function(x) format(as.POSIXct(x, origin = "1970-01-01"), "%b %d")
+  ) +
+  scale_size_continuous(range = c(3, 15), name = "Effect Size (μg/m³)") +
+  labs(
+    title = "NYC Congestion Pricing Impact on PM2.5 by Station",
+    subtitle = "Grey = Not statistically significant (prob between 0.01 and 0.99)"
+  ) +
+  theme_minimal()
+
+ggsave("../figures/nyc_congestion_changepoint_map.png", 
+       width = 10, height = 8, dpi = 300)
+
+
+```
+
+#### Maping Station Locations
+```{r}
+
+library(ggrepel)
+
+map_data <- st_as_sf(
+  map_data,
+  coords = c("Longitude", "Latitude"),  # lon = X, lat = Y
+  crs = 4326
+)
+
+coords <- st_coordinates(map_data)
+
+ggplot() +
+  annotation_map_tile(type = "cartolight", zoomin = 0) +
+  geom_sf(data = map_data, color = "black", size = 2) +
+  geom_text_repel(
+    data = cbind(map_data, coords),
+    aes(X, Y, label = station_id),
+    size = 3,
+    max.overlaps = Inf,
+    box.padding = 0.5,
+    point.padding = 0.2,
+    segment.size = 0.3
+  ) +
+  coord_sf(crs = 4326) +
+  labs(
+    title = "NYC Air Quality Monitoring Stations",
+    x = "Longitude",
+    y = "Latitude"
+  ) +
+  theme_minimal()
+
+ggsave("../figures/nyc_congestion_locations_map.png", 
+       width = 10, height = 8, dpi = 300)
+
+```
+
+#### Pre and Post Mean Distirbution Plots
+
+```{r}
+
+# First, get the iteration-level data (before final summarization)
+borough_iteration_data <- combined_sample_data %>%
+  left_join(
+    air_quality_total %>% 
+      distinct(Location, suburb), 
+    by = c("station" = "Location")
+  ) %>%
+  filter(!is.na(suburb)) %>%
+  # Average across stations within each iteration
+  group_by(iteration, suburb) %>%
+  summarise(
+    mu_pre = mean(mu_pre),
+    mu_post = mean(mu_post),
+    .groups = "drop"
+  )
+
+# Reshape to long format for plotting
+borough_mu_long <- borough_iteration_data %>%
+  pivot_longer(
+    cols = c(mu_pre, mu_post),
+    names_to = "period",
+    values_to = "pm25"
+  ) %>%
+  mutate(period = factor(period, 
+                        levels = c("mu_pre", "mu_post"),
+                        labels = c("Pre-Congestion Pricing", "Post-Congestion Pricing")))
+
+# Plot 1: Overlapping density plots by borough
+ggplot(borough_mu_long, aes(x = pm25, fill = period)) +
+  geom_density(alpha = 0.5) +
+  facet_grid(suburb ~ ., scales = "free_y") +
+  scale_fill_manual(values = c("Pre-Congestion Pricing" = "red", 
+                                "Post-Congestion Pricing" = "blue")) +
+  scale_x_continuous(limits = c(5, 10)) +  # Set x-axis limits
+  labs(
+    title = "PM2.5 Distributions: Pre vs Post Congestion Pricing by Borough",
+    x = "PM2.5 (μg/m³)",
+    y = "Density",
+    fill = "Period"
+  ) +
+  theme_minimal()
+
+ggsave("../figures/pm2.5_pre_vs_post_congestion_pricing_by_borough.png", 
+       width = 10, height = 8, dpi = 300)
+
+```
+
+```{r}
+
+# First, get the iteration-level data (before final summarization)
+crz_iteration_data <- combined_sample_data %>%
+  left_join(
+    air_quality_total %>% 
+      distinct(Location, crz_station), 
+    by = c("station" = "Location")
+  ) %>%
+  filter(!is.na(crz_station)) %>%
+  filter(station != "Hunts Point") %>% 
+mutate(crz_station = case_when(
+  crz_station == TRUE ~ "Within",
+  TRUE ~ "Without"
+)) %>% 
+  group_by(iteration, crz_station) %>%
+  summarise(
+    mu_pre = mean(mu_pre),
+    mu_post = mean(mu_post),
+    .groups = "drop"
+  )
+
+# Reshape to long format for plotting
+crz_mu_long <- crz_iteration_data %>%
+  pivot_longer(
+    cols = c(mu_pre, mu_post),
+    names_to = "period",
+    values_to = "pm25"
+  ) %>%
+  mutate(period = factor(period, 
+                        levels = c("mu_pre", "mu_post"),
+                        labels = c("Pre-Congestion Pricing", "Post-Congestion Pricing")))
+
+# Plot: Overlapping density plots by congestion zone
+ggplot(crz_mu_long, aes(x = pm25, fill = period)) +
+  geom_density(alpha = 0.5) +
+  facet_grid(crz_station ~ ., scales = "free_y") +
+  scale_fill_manual(values = c("Pre-Congestion Pricing" = "red", 
+                                "Post-Congestion Pricing" = "blue")) +
+  scale_x_continuous(limits = c(5, 10)) +
+  labs(
+    title = "PM2.5 Distributions: Pre vs Post Congestion Pricing by Zone",
+    x = "PM2.5 (μg/m³)",
+    y = "Density",
+    fill = "Period"
+  ) +
+  theme_minimal()
+
+ggsave("../figures/pm2.5_pre_vs_post_congestion_pricing_by_within_without_zone.png", 
+       width = 10, height = 8, dpi = 300)
+
+```
+
+
+
+
